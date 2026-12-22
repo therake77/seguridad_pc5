@@ -1,0 +1,32 @@
+== Prueba 2: reutilización de índice en XMSS ==
+
+Escenario copia de seguridad: 100 firmas, se restaura la copia del índice 60 y se firman 40 más.
+  Todas las firmas verifican: sí. Índices usados dos veces: 40 (del 60 al 99).
+  Nadie lo nota: el verificador no puede saber que el índice se repitió.
+
+  El índice repetido más débil es el 85: falsificar cuesta unos 2^34.4 hashes.
+  Buscando la falsificación (usa todos los núcleos; puede tardar minutos)...
+  Falsificación: firma falsa ACEPTADA por el verificador tras 20885700893 intentos (1244.4 s).
+
+Se intenta una falsificación real en las pruebas cuyo costo esperado es <= 2^26 hashes.
+firmas  log2(1/p) med.         p10         p90    falsificadas
+     1           256.0       256.0       256.0          0/0
+     2            58.9        36.9        72.0          0/0
+     3            29.4        22.3        40.7          5/5  (~3186770 intentos, 193 ms)
+     4            21.3        16.6        26.1          5/5  (~1029620 intentos, 59 ms)
+     5            16.3        12.3        20.6          5/5  (~76372 intentos, 7 ms)
+     6            12.7        10.5        15.3          5/5  (~3589 intentos, 1 ms)
+     7            10.2         8.2        12.1          5/5  (~328 intentos, 0 ms)
+     8             8.7         7.0        10.9          5/5  (~182 intentos, 0 ms)
+
+  log2(1/p): hashes que necesita el atacante, en log2. Con 1 firma es inalcanzable;
+  'falsificadas' cuenta firmas falsas que el verificador XMSS aceptó como válidas.
+
+SLH-DSA con la copia restaurada: 40/40 firmas válidas y nada que reutilizar:
+  la hoja la elige el hash del mensaje, no un contador.
+
+Resultados en /home/user/work/r2
+
+real	20m55.249s
+user	83m6.385s
+sys	0m0.332s

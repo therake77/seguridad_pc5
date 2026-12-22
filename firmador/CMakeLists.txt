@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(firmador LANGUAGES CXX)
 
+# Las mediciones de tiempo solo tienen sentido con optimización.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -16,8 +21,9 @@ if(WIN32 AND NOT MSVC AND NOT MINGW
 endif()
 find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
 
-add_executable(firmador src/main.cpp src/slh.cpp)
-target_link_libraries(firmador PRIVATE OpenSSL::Crypto)
+add_executable(firmador src/main.cpp src/slh.cpp src/xmss.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(firmador PRIVATE OpenSSL::Crypto Threads::Threads)
 
 if(MSVC)
   target_compile_options(firmador PRIVATE /W4 /utf-8)

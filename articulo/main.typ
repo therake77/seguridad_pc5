@@ -47,11 +47,11 @@
 
   #v(0.3em)
   #set text(size: 12pt)
-  Jarem Villalobos \
+  Jarem Villalobos, Jose Muñoz \
   _Facultad de Ciencias,_ \
   _Universidad Nacional de Ingeniería,_ \
   _Av. Túpac Amaru N° 210_ \
-  #text(font: "DejaVu Sans Mono", size: 0.9em)[{jarem.villalobos.p}\@uni.pe]
+  #text(font: "DejaVu Sans Mono", size: 0.9em)[{jarem.villalobos.p}\@uni.pe, {jose.munoz.d}\@uni.pe ]
 
   #v(1em)
   #set align(left)

@@ -1,18 +1,7 @@
-// Artículo: firmas con estado (XMSS) frente a firmas sin estado (SLH-DSA, FIPS 205).
-//
-// Compilar desde la raíz del repositorio (el artículo lee los CSV y figuras del experimento):
-//   typst compile --root . articulo/main.typ
-//
-// Las tablas del experimento se generan directamente desde firmador/resultados/*.csv,
-// así que si se vuelve a correr el experimento basta con recompilar.
-// El texto de cada sección está en articulo/secciones/.
-
 #set document(
   title: [Una revisión del estándar SLH-DSA (FIPS 205) y evaluación experimental de los riesgos del estado en XMSS],
   author: "Jarem Villalobos",
 )
-
-// ------------------------------------------------------------------ estilo
 
 #set page(
   paper: "us-letter",
@@ -52,8 +41,6 @@
 #set enum(indent: 0.4em)
 #set list(indent: 0.4em)
 
-// ------------------------------------------------------------------ portada
-
 #place(top + center, scope: "parent", float: true, clearance: 1.6em)[
   #set par(first-line-indent: 0em)
   #text(size: 14pt, weight: "bold")[Una revisión del estándar SLH-DSA (FIPS 205) y evaluación\ experimental de los riesgos del estado en XMSS]
@@ -70,12 +57,10 @@
   #set align(left)
   #set text(size: 10pt, weight: "bold")
   #set par(justify: true)
-  _Resumen_— En este trabajo revisamos SLH-DSA, el esquema de firma digital basado en funciones hash que el NIST publicó en 2024 como FIPS 205. Primero presentamos el contexto: los servicios de seguridad de una firma digital, el papel de las funciones SHA y la razón por la que el algoritmo de Shor obliga a reemplazar RSA, DSA y ECDSA. Luego describimos la evolución de las firmas basadas en hash, desde las firmas de un solo uso de Lamport y WOTS+ hasta los árboles de Merkle de XMSS, y explicamos cómo SLH-DSA combina un hypertree con FORS para prescindir del estado, junto con sus conjuntos de parámetros. El estado es la principal limitación de XMSS y LMS: cada firma consume un índice que nunca debe repetirse. Para observar ese problema en la práctica, comparamos una implementación propia de XMSS con SLH-DSA de OpenSSL en el escenario de una firma digital para todos los ciudadanos de un país. Medimos el costo de generar claves, el efecto de reutilizar índices, el costo de mantener el estado y el agotamiento de claves según el perfil de uso. Tras restaurar una copia de seguridad, logramos falsificar una firma XMSS que el verificador aceptó. XMSS firma más rápido y con firmas más pequeñas, pero su seguridad depende de una disciplina operativa que no se puede exigir a millones de personas; SLH-DSA elimina ese riesgo a cambio de firmas de 7,8 a 50 KB.
+  _Resumen_— En este trabajo revisamos SLH-DSA, el esquema de firma digital basado en funciones hash que el NIST publicó en 2024 como FIPS 205. Primero presentamos el contexto: los servicios de seguridad de una firma digital, el papel de las funciones SHA y la razón por la que el algoritmo de Shor obliga a reemplazar RSA, DSA y ECDSA. Luego describimos la evolución de las firmas basadas en hash, desde las firmas de un solo uso de Lamport y WOTS+ hasta los árboles de Merkle de XMSS, y explicamos cómo SLH-DSA combina un hypertree con FORS para prescindir del estado, junto con sus conjuntos de parámetros. El estado es la principal limitación de XMSS y LMS: cada firma consume un índice que nunca debe repetirse. Para observar ese problema en la práctica, comparamos una implementación propia de XMSS con SLH-DSA de OpenSSL en un escenario de firma de grandes volúmenes de documentos. Medimos el costo de generar claves, el efecto de reutilizar índices y el costo de mantener el estado. Tras restaurar una copia de seguridad, logramos falsificar una firma XMSS que el verificador aceptó. XMSS firma más rápido y con firmas más pequeñas, pero su seguridad depende de una disciplina operativa difícil de garantizar en un servicio que firma millones de documentos, reparte la carga entre servidores y restaura copias de seguridad; SLH-DSA elimina ese riesgo a cambio de firmas de 7,8 a 50 KB.
 
   _Palabras clave_—SLH-DSA, FIPS 205, firmas basadas en hash, criptografía poscuántica, XMSS, gestión de estado, firma digital.
 ]
-
-// ------------------------------------------------------------------ cuerpo
 
 #include "secciones/01-introduccion.typ"
 #include "secciones/02-firmas-digitales.typ"

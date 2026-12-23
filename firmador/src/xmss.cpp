@@ -1,5 +1,5 @@
-// La API SHA256_* está marcada obsoleta en OpenSSL 3, pero sigue disponible y
-// permite copiar el estado intermedio del hash, lo que acelera mucho la PRF.
+// Las funciones antiguas de SHA-256 de OpenSSL están obsoletas, pero permiten copiar
+// el estado intermedio del hash y así acelerar la función pseudoaleatoria
 #define OPENSSL_SUPPRESS_DEPRECATED
 #include "xmss.hpp"
 
@@ -13,11 +13,11 @@ namespace xmss {
 
 namespace {
 
-// ---------------------------------------------------------------- direcciones
+// ---------------------------------------------------------------- Direcciones
 
 enum : std::uint32_t { kOts = 0, kLtree = 1, kHashTree = 2 };
 
-// ADRS de RFC 8391 §2.5: ocho palabras de 32 bits en big-endian.
+/** @brief Dirección de ocho palabras de 32 bits que distingue cada llamada al hash. */
 struct Adrs {
     std::uint32_t w[8]{};
 
@@ -42,19 +42,21 @@ struct Adrs {
     }
 };
 
-// toByte(x, 32): 32 bytes, x en big-endian al final.
+/**
+ * @brief Codifica un entero en 32 bytes, con el byte más significativo primero.
+ * @param x Entero a codificar.
+ * @return Los 32 bytes.
+ */
 std::array<std::uint8_t, 32> to_byte(std::uint64_t x) {
     std::array<std::uint8_t, 32> b{};
     for (int i = 0; i < 8; ++i) b[31 - i] = std::uint8_t(x >> (8 * i));
     return b;
 }
 
-// ---------------------------------------------------------------- funciones hash
-// RFC 8391 §5.1, con SHA-256:
-//   F(K, M)     = SHA256(toByte(0, 32) || K || M)
-//   H(K, M)     = SHA256(toByte(1, 32) || K || M)
-//   H_msg(K, M) = SHA256(toByte(2, 32) || K || M)
-//   PRF(K, M)   = SHA256(toByte(3, 32) || K || M)
+// ---------------------------------------------------------------- Funciones hash
+// Las cuatro funciones del estándar aplican SHA-256 a un prefijo distinto, del 0 al 3,
+// seguido de la clave y del mensaje. F avanza las cadenas, H une dos nodos, H_msg resume
+// el mensaje y la cuarta deriva claves y máscaras pseudoaleatorias
 
 Node digest(SHA256_CTX& c) {
     Node out;
@@ -71,8 +73,12 @@ SHA256_CTX start(std::uint64_t domain, const Node& key) {
     return c;
 }
 
-// toByte(3,32) || clave ocupa exactamente un bloque de SHA-256, así que el estado
-// tras ese bloque se calcula una vez y se copia en cada llamada.
+/**
+ * @brief Función pseudoaleatoria con clave fija.
+ *
+ * El prefijo y la clave ocupan un bloque exacto de SHA-256, así que el estado tras ese
+ * bloque se calcula una vez y se reutiliza en cada llamada.
+ */
 class Prf {
 public:
     explicit Prf(const Node& key) : mid_(start(3, key)) {}
@@ -106,7 +112,14 @@ Node F(const Node& key, const Node& m) {
     return digest(c);
 }
 
-// RAND_HASH de RFC 8391 §4.1.4: hash de dos nodos con clave y máscaras pseudoaleatorias.
+/**
+ * @brief Une dos nodos en uno con una clave y dos máscaras pseudoaleatorias.
+ * @param left Nodo izquierdo.
+ * @param right Nodo derecho.
+ * @param prf Función pseudoaleatoria de la semilla pública.
+ * @param adrs Dirección del nodo resultante.
+ * @return El nodo padre.
+ */
 Node rand_hash(const Node& left, const Node& right, const Prf& prf, Adrs adrs) {
     adrs.key_and_mask(0);
     Node key = prf(adrs);
@@ -143,14 +156,26 @@ Adrs ots_adrs(std::uint32_t index) {
     return a;
 }
 
-// Clave privada WOTS+ derivada de la semilla (como la implementación de referencia).
+/**
+ * @brief Deriva el valor secreto de una cadena WOTS+ a partir de la semilla privada.
+ * @param sk_prf Función pseudoaleatoria de la semilla privada.
+ * @param index Índice de la hoja.
+ * @param chain Número de la cadena.
+ * @return El valor secreto, primer eslabón de la cadena.
+ */
 Node wots_sk(const Prf& sk_prf, std::uint32_t index, int chain) {
     Adrs a = ots_adrs(index);
     a.chain(std::uint32_t(chain));
     return sk_prf(a);
 }
 
-// Comprime las 67 claves públicas WOTS+ en una hoja con un L-tree (RFC 8391 §4.1.5).
+/**
+ * @brief Comprime las 67 claves públicas WOTS+ de una hoja en un solo nodo.
+ * @param pk Claves públicas de las cadenas.
+ * @param index Índice de la hoja.
+ * @param prf Función pseudoaleatoria de la semilla pública.
+ * @return El nodo hoja del árbol.
+ */
 Node ltree(std::array<Node, LEN> pk, std::uint32_t index, const Prf& prf) {
     Adrs adrs;
     adrs.type(kLtree);
@@ -188,7 +213,12 @@ Node parent(const Node& left, const Node& right, int child_height, std::uint32_t
     return rand_hash(left, right, prf, adrs);
 }
 
-// Desplazamiento del nivel `level` dentro de PrivateKey::tree.
+/**
+ * @brief Calcula dónde empieza un nivel dentro del vector de nodos del árbol.
+ * @param h Altura del árbol.
+ * @param level Nivel, con las hojas en el nivel 0.
+ * @return La posición del primer nodo de ese nivel.
+ */
 std::size_t level_offset(int h, int level) {
     std::size_t off = 0;
     for (int l = 0; l < level; ++l) off += std::size_t(1) << (h - l);
@@ -203,7 +233,7 @@ Node random_node() {
 
 }  // namespace
 
-// ---------------------------------------------------------------- API
+// ---------------------------------------------------------------- Funciones públicas
 
 PrivateKey keygen(int h) {
     if (h < 1 || h > 24) throw std::invalid_argument("altura fuera de rango (1..24)");
@@ -247,8 +277,7 @@ Digits digits(const Node& m) {
         d[i] = (i % 2 == 0) ? (m[i / 2] >> 4) : (m[i / 2] & 0xF);
         csum += W - 1 - d[i];
     }
-    // RFC 8391: csum <<= 4 y se toman 3 dígitos de toByte(csum, 2), es decir,
-    // los tres nibbles de csum (csum <= 960 < 4096).
+    // El checksum cabe en 12 bits, así que sus tres dígitos son sus tres grupos de 4 bits
     d[LEN1] = (csum >> 8) & 0xF;
     d[LEN1 + 1] = (csum >> 4) & 0xF;
     d[LEN1 + 2] = csum & 0xF;

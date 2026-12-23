@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(firmador LANGUAGES CXX)
 
-# Las mediciones de tiempo solo tienen sentido con optimización.
+# Las mediciones de tiempo solo tienen sentido con optimización
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
@@ -12,8 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(WIN32 AND NOT OPENSSL_ROOT_DIR AND EXISTS "C:/Program Files/OpenSSL-Win64")
   set(OPENSSL_ROOT_DIR "C:/Program Files/OpenSSL-Win64")
 endif()
-# FindOpenSSL solo busca en lib/VC/x64/MD cuando MSVC es verdadero; clang++
-# (front-end estilo GNU con ABI MSVC) no lo activa, así que se indica a mano.
+# Con clang++ en Windows la búsqueda de OpenSSL no encuentra la biblioteca, así que se indica a mano
 if(WIN32 AND NOT MSVC AND NOT MINGW
    AND EXISTS "${OPENSSL_ROOT_DIR}/lib/VC/x64/MD/libcrypto.lib")
   set(LIB_EAY "${OPENSSL_ROOT_DIR}/lib/VC/x64/MD/libcrypto.lib"
@@ -31,7 +30,7 @@ else()
   target_compile_options(firmador PRIVATE -Wall -Wextra)
 endif()
 
-# En Windows, copiar la DLL de libcrypto junto al ejecutable.
+# En Windows se copia la biblioteca de OpenSSL junto al ejecutable
 if(WIN32)
   get_filename_component(OPENSSL_PREFIX "${OPENSSL_INCLUDE_DIR}" DIRECTORY)
   file(GLOB OPENSSL_DLLS "${OPENSSL_PREFIX}/bin/libcrypto-*.dll")

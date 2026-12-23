@@ -5,8 +5,11 @@
 #include <optional>
 #include <string_view>
 
-// Conjunto de parámetros de SLH-DSA. La disposición de la firma (FIPS 205, §9.1) es
-//   R (n) | SIG_FORS (k·(1+a)·n) | SIG_HT (d·(len+h')·n)
+/**
+ * @brief Conjunto de parámetros de SLH-DSA.
+ *
+ * La firma contiene el valor aleatorio, la firma de pocos usos y la firma del hiperárbol, en ese orden.
+ */
 struct ParamSet {
     std::string_view name;
     int n, h, d, hp, a, k;
@@ -19,7 +22,7 @@ struct ParamSet {
     constexpr std::size_t signature_size() const { return r_size() + fors_size() + ht_size(); }
 };
 
-// FIPS 205, Tabla 2. Los tamaños son los mismos para SHA2 y SHAKE.
+/** @brief Los seis conjuntos de parámetros del estándar, iguales con SHA-2 y con SHAKE. */
 inline constexpr std::array<ParamSet, 6> kParamSets{{
     {"128s", 16, 63, 7, 9, 12, 14},
     {"128f", 16, 66, 22, 3, 6, 33},
@@ -36,7 +39,11 @@ static_assert(kParamSets[3].signature_size() == 35664);
 static_assert(kParamSets[4].signature_size() == 29792);
 static_assert(kParamSets[5].signature_size() == 49856);
 
-// Los seis tamaños de firma son distintos, así que el tamaño identifica el conjunto.
+/**
+ * @brief Identifica el conjunto de parámetros por el tamaño de la firma.
+ * @param size Tamaño de la firma en bytes.
+ * @return El conjunto con ese tamaño, o vacío si ninguno coincide.
+ */
 constexpr std::optional<ParamSet> param_set_for_signature(std::size_t size) {
     for (const ParamSet& p : kParamSets) {
         if (p.signature_size() == size) return p;

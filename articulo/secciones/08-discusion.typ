@@ -1,6 +1,6 @@
 = Discusión <discusion>
 
-== XMSS se degrada, y lo hace en silencio
+== Degradación de XMSS
 
 La @degradacion resume cómo afecta cada problema medido a los servicios de seguridad de la @servicios-sec.
 
@@ -9,18 +9,18 @@ La @degradacion resume cómo afecta cada problema medido a los servicios de segu
   table(
     columns: (auto, 1fr, 1fr), align: (left, left, left),
     table.header([*Problema*], [*XMSS*], [*SLH-DSA*]),
-    [Copia de seguridad o clon], [Repite índices. Con 3 o más repeticiones la falsificación es inmediata; con 2, cuesta horas o días de cómputo. Se pierden autenticación y no repudio.], [Sin efecto: no hay estado.],
+    [Copia de seguridad o clon], [Repite índices. Con 3 o más repeticiones la falsificación es inmediata; con 2, cuesta desde minutos de cómputo hasta ser inalcanzable, según el índice. Se pierden autenticación y no repudio.], [Sin efecto: no hay estado.],
     [Varios dispositivos o servidores], [Necesitan coordinación estricta; sin ella, una de cada cuatro firmas repitió índice en nuestra prueba.], [Cada uno firma de forma independiente.],
     [Firmar mucho], [La clave se agota y hay que reemitir certificado. Una clave más alta tarda exponencialmente más en generarse.], [$2^64$ firmas por clave: no se agota en la práctica.],
     [Detectar el problema], [El verificador no puede notarlo; las firmas repetidas son todas válidas.], [No aplica.],
-    [Tamaño y velocidad], [Firma de ~2,5 KB y muy rápida.], [Firma de 7,8 a 50 KB; firmar es de 100 a 4 000 veces más lento.],
+    [Tamaño y velocidad], [Firma de ~2,5 KB y muy rápida.], [Firma de 7,8 a 50 KB; firmar es de 50 a 2 700 veces más lento.],
   ),
   caption: [Cómo se degrada cada esquema ante los problemas medidos.],
 ) <degradacion>
 
-Lo más preocupante es la forma en que XMSS falla. Una firma ECDSA con un nonce repetido al menos deja una huella que se puede buscar. En XMSS las firmas con índice repetido son todas válidas, y la falsificación también lo es. Para un sistema legal basado en el no repudio esto es especialmente malo: si se sabe que el estado se repitió, cualquier firma con ese índice queda en duda, incluidas las legítimas, y el ciudadano puede repudiarlas con fundamento.
+La forma en la que XMSS falla es fatal, debido a que en XMSS las firmas con índice repetido son todas válidas, y la falsificación también lo es. Para un sistema legal basado en el no repudio esto es especialmente malo, pues si se sabe que el estado se repitió, cualquier firma con ese índice queda en duda, incluidas las legítimas, y su titular puede repudiarlas con fundamento.
 
-Un ciudadano no es un HSM. Usa su firma desde el DNI, desde el celular, desde la computadora del trabajo; hace copias de seguridad, cambia de teléfono y restaura respaldos sin pensar en ello. La SP 800-208 resuelve el problema prohibiendo exportar la clave y exigiendo hardware dedicado, y el RFC 10033 propone reservar intervalos de índices, sectorizar el árbol o encadenar árboles entre dispositivos. Todo eso funciona para una autoridad de certificación con personal entrenado y procedimientos, pero traslada al ciudadano, o a quien le emite la firma, una carga que no puede asumir de forma confiable para 34 millones de personas.
+Un servicio que firma millones de documentos, para atender la carga, reparte la firma entre varios servidores, se replica para tolerar fallos, hace copias de seguridad y restaura máquinas virtuales cuando algo falla. Cada una de esas operaciones rutinarias puede duplicar el estado. La SP 800-208 resuelve el problema prohibiendo exportar la clave y exigiendo hardware dedicado, y el RFC 10033 propone reservar intervalos de índices, sectorizar el árbol o encadenar árboles entre dispositivos. Todo eso funciona para una autoridad raíz que firma pocas veces al año y vive fuera de línea. En un servicio de alto volumen, en cambio, obliga a coordinar el estado entre todas las réplicas y convierte cada error en una posible falsificación.
 
 == Cuándo sí conviene XMSS o LMS
 
@@ -30,5 +30,4 @@ Las firmas con estado no son una mala idea en general. Tienen sentido cuando hay
 
 - Nuestra implementación de XMSS es didáctica. Una implementación optimizada (con BDS, vectorización y varios núcleos) generaría claves más rápido, pero el crecimiento seguiría siendo $2^h$. XMSS#super[MT] (varias capas) reduce el costo de generar claves, pero no elimina el estado.
 - Los costos de la prueba 2 son exactos para nuestra implementación; el atacante real podría usar GPU o hardware dedicado, lo que solo hace más fácil la falsificación.
-- En la prueba 3 el `fsync` se midió en una máquina virtual; en un disco o en una tarjeta inteligente real puede costar bastante más.
-- Los perfiles de uso de la prueba 4 son supuestos. Cambiar los números cambia los días exactos, pero no la conclusión: cualquier perfil de alto volumen agota claves pequeñas en días, y las claves grandes son caras de generar.
+- El costo de forzar la escritura en disco de la prueba 3 depende mucho del hardware y del sistema operativo. En nuestra unidad NVMe fue de unos 3 ms por firma; en un módulo especializado de hardware o una tarjeta inteligente puede ser muy distinto.

@@ -5,7 +5,7 @@
 SLH-DSA es la versión estandarizada de SPHINCS+ @sphincsplus. Su idea central es que el hash del mensaje, y no un contador, elija la hoja, eliminando la dependencia del estado. 
 Para que funcione hacen falta dos piezas:
 
-- Un _hypertree_: $d$ capas de árboles XMSS de altura $h' = h \/ d$, donde cada árbol firma la raíz del de abajo. Con $h$ entre 63 y 68 hay unas $2^64$ hojas, 
+- Un _hypertree_ son $d$ capas de árboles XMSS de altura $h' = h \/ d$, donde cada árbol firma la raíz del de abajo. Con $h$ entre 63 y 68 existen $2^64$ hojas, las cuales son 
 tantas que la probabilidad de que dos mensajes caigan en la misma es despreciable, y aun así no hace falta generar el árbol completo.
 
 - FORS (_Forest of Random Subsets_), una firma de _pocos_ usos en la base. Si dos mensajes llegan a la misma hoja, 
@@ -35,4 +35,4 @@ Además el estándar permite dos variantes:
 
 Además, FIPS 205 añade una _cadena de contexto_ opcional que separa dominios de uso (una firma hecha para un contrato no sirve como firma de un correo), y la opción de firmar de forma determinista o _hedged_ (mezclando aleatoriedad fresca).
 
-El precio de no tener estado es el tamaño: entre 7 856 y 49 856 bytes por firma, frente a unos 2,5 KB de XMSS y 64 B de Ed25519.
+El precio de no tener estado es el tamaño, el cual ronda entre 7 856 y 49 856 bytes por firma, frente a unos 2,5 KB de XMSS y 64 B de Ed25519.

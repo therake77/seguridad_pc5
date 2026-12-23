@@ -1,13 +1,5 @@
-// Experimento: ¿sirve una firma con estado (XMSS) para la firma digital ciudadana?
-//
-// Tres pruebas, cada una escribe un CSV en la carpeta de resultados:
-//   costos  tiempo de keygen/firma/verificación y tamaños, XMSS por altura vs SLH-DSA
-//   reuso   qué pasa si un índice XMSS se usa dos o más veces (copia de seguridad,
-//           clon del dispositivo): probabilidad de falsificar y falsificación real
-//   estado  cuánto cuesta guardar el índice en disco de forma segura antes de firmar
-//
-// La cuarta prueba (agotamiento de hojas a escala de país) es una simulación
-// que no necesita criptografía y está en scripts/agotamiento.py.
+// Experimento que compara XMSS con SLH-DSA al firmar grandes volúmenes de documentos.
+// Mide el costo de las operaciones, el efecto de reutilizar un índice y el costo de guardar el estado.
 
 #include "params.hpp"
 #include "slh.hpp"
@@ -54,16 +46,16 @@ pruebas:
 
 opciones:
   --out DIR          carpeta de resultados (por defecto: resultados)
-  --hmin N --hmax N  alturas de XMSS para 'costos' (por defecto 8 y 16)
-  --presupuesto N    intentos máximos para falsificar en el escenario, en log2 (por defecto 34)
+  --hmin N --hmax N  alturas de XMSS para 'costos' (por defecto 8 y 20)
+  --presupuesto N    intentos máximos para falsificar en el escenario, en log2 (por defecto 36)
   --firmas N         firmas por modo en 'estado' (por defecto 1000)
 )";
 
 struct Options {
     std::string test;
     fs::path out = "resultados";
-    int hmin = 8, hmax = 16;
-    int budget_log2 = 34;
+    int hmin = 8, hmax = 20;
+    int budget_log2 = 36;
     int signatures = 1000;
 };
 
@@ -110,7 +102,7 @@ std::ofstream open_csv(const fs::path& path, std::string_view header) {
     return out;
 }
 
-// ============================================================ prueba 1: costos
+// ============================================================ Prueba 1. Costos de las operaciones
 
 void test_costs(const Options& o) {
     std::cout << "== Prueba 1: costos de XMSS (por altura) frente a SLH-DSA ==\n\n";
@@ -157,9 +149,13 @@ void test_costs(const Options& o) {
     std::cout << '\n';
 }
 
-// ============================================================ prueba 2: reuso
+// ============================================================ Prueba 2. Reutilización de índices
 
-// Posición mínima conocida de cada cadena WOTS+ tras ver varias firmas con la misma hoja.
+/**
+ * @brief Calcula la posición mínima revelada de cada cadena.
+ * @param seen Dígitos de las firmas observadas con la misma hoja.
+ * @return El mínimo de cada uno de los 67 dígitos.
+ */
 xmss::Digits min_digits(const std::vector<xmss::Digits>& seen) {
     xmss::Digits m = seen.front();
     for (const auto& d : seen) {
@@ -168,10 +164,13 @@ xmss::Digits min_digits(const std::vector<xmss::Digits>& seen) {
     return m;
 }
 
-// Probabilidad exacta de que un hash de mensaje al azar sea falsificable: todos sus
-// dígitos (incluido el checksum) deben ser >= a lo que el atacante ya conoce.
+/**
+ * @brief Calcula la probabilidad exacta de que un intento de falsificación tenga éxito.
+ * @param m Posición mínima conocida de cada cadena.
+ * @return La probabilidad de que un resumen al azar sea alcanzable en todas las cadenas.
+ */
 double forge_probability(const xmss::Digits& m) {
-    // dist[c] = P(checksum = c y todos los dígitos del mensaje >= m_i)
+    // dist[c] es la probabilidad de que el checksum parcial valga c con todos los dígitos alcanzables
     std::vector<double> dist(1, 1.0);
     for (int i = 0; i < xmss::LEN1; ++i) {
         std::vector<double> next(dist.size() + xmss::W - 1, 0.0);
@@ -196,16 +195,22 @@ struct ForgeResult {
     bool verifies = false;
 };
 
-// El atacante solo ve firmas públicas: el índice, r, los valores WOTS+ y el camino.
-// Elige r a su gusto hasta que el hash de SU mensaje caiga en dígitos que puede
-// alcanzar avanzando las cadenas que ya conoce.
+/**
+ * @brief Busca una firma falsa a partir de firmas que reutilizan la misma hoja.
+ * @param pk Clave pública.
+ * @param seen Firmas observadas con la misma hoja.
+ * @param seen_digits Dígitos de esas firmas.
+ * @param fake Mensaje que se quiere falsificar.
+ * @param budget Número máximo de intentos.
+ * @return Los intentos, el tiempo y si se encontró una firma que el verificador acepta.
+ */
 ForgeResult forge(const xmss::PublicKey& pk, const std::vector<xmss::Signature>& seen,
                   const std::vector<xmss::Digits>& seen_digits, const Bytes& fake, std::uint64_t budget) {
     ForgeResult res;
     const xmss::Digits m = min_digits(seen_digits);
     const std::uint32_t idx = seen.front().index;
 
-    // Para cada cadena, un valor conocido en la posición mínima.
+    // Valor revelado en la posición mínima de cada cadena
     std::array<xmss::Node, xmss::LEN> known;
     for (int i = 0; i < xmss::LEN; ++i) {
         for (std::size_t j = 0; j < seen.size(); ++j) {
@@ -213,7 +218,7 @@ ForgeResult forge(const xmss::PublicKey& pk, const std::vector<xmss::Signature>&
         }
     }
 
-    // Búsqueda en paralelo: cada hilo prueba valores de r distintos.
+    // Cada hilo prueba valores distintos de r
     const unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     std::atomic<bool> done{false};
     std::atomic<std::uint64_t> tried{0};
@@ -260,7 +265,7 @@ ForgeResult forge(const xmss::PublicKey& pk, const std::vector<xmss::Signature>&
 void test_reuse(const Options& o) {
     std::cout << "== Prueba 2: reutilización de índice en XMSS ==\n\n";
 
-    // --- Escenario: se restaura una copia de seguridad del dispositivo de firma.
+    // Escenario en que se restaura una copia de seguridad del dispositivo de firma
     xmss::PrivateKey device = xmss::keygen(10);
     const xmss::PublicKey pk = device.public_key();
     std::vector<xmss::Signature> published;
@@ -268,11 +273,11 @@ void test_reuse(const Options& o) {
 
     xmss::PrivateKey backup;
     for (int i = 0; i < 100; ++i) {
-        if (i == 60) backup = device;  // copia de seguridad nocturna
+        if (i == 60) backup = device;  // Copia de seguridad nocturna
         documents.push_back(text(std::format("documento original {}", i)));
         published.push_back(xmss::sign(device, documents.back()));
     }
-    // Falla el disco; se restaura la copia y se siguen firmando documentos nuevos.
+    // Falla el disco, se restaura la copia y se siguen firmando documentos nuevos
     device = backup;
     for (int i = 0; i < 40; ++i) {
         documents.push_back(text(std::format("documento tras restaurar {}", i)));
@@ -289,7 +294,7 @@ void test_reuse(const Options& o) {
         "  Nadie lo nota: el verificador no puede saber que el índice se repitió.\n\n",
         all_valid ? "sí" : "no", reused);
 
-    // El atacante ve las 140 firmas publicadas y escoge el índice repetido más débil.
+    // El atacante ve las 140 firmas publicadas y elige el índice repetido más débil
     const Bytes fake = text("Yo, el titular de esta clave, cedo la propiedad de mi casa a M. Mallory.");
     const std::uint64_t budget = std::uint64_t(1) << o.budget_log2;
     double best_cost = 1e9;
@@ -330,7 +335,7 @@ void test_reuse(const Options& o) {
                            f.attempts, f.ms / 1000, std::max(1u, std::thread::hardware_concurrency()));
     std::cout << '\n';
 
-    // --- Probabilidad de falsificar según cuántas veces se repitió el índice.
+    // Probabilidad de falsificar según cuántas veces se repitió el índice
     const int trials = 200;
     auto csv = open_csv(o.out / "reuso.csv",
                         "repeticiones,pruebas,log2_intentos_mediana,log2_intentos_p10,log2_intentos_p90,"
@@ -339,7 +344,7 @@ void test_reuse(const Options& o) {
     std::cout << std::format("{:>6}{:>16}{:>12}{:>12}{:>16}\n", "firmas", "log2(1/p) med.", "p10", "p90",
                              "falsificadas");
 
-    xmss::PrivateKey key = xmss::keygen(4);  // basta un árbol pequeño: solo importa una hoja
+    xmss::PrivateKey key = xmss::keygen(4);  // Basta un árbol pequeño porque solo importa una hoja
     for (int q = 1; q <= 8; ++q) {
         std::vector<double> costs;
         std::vector<ForgeResult> forged;
@@ -355,7 +360,7 @@ void test_reuse(const Options& o) {
             double p = forge_probability(min_digits(ds));
             double cost = p > 0 ? -std::log2(p) : 1e9;
             costs.push_back(cost);
-            // Falsificación real en las primeras pruebas cuyo costo esperado cabe en el presupuesto.
+            // Falsificación real en las primeras pruebas cuyo costo esperado cabe en el presupuesto
             if (forged.size() < 5 && cost <= 26) {
                 forged.push_back(forge(key.public_key(), sigs, ds, fake, budget));
             }
@@ -385,8 +390,7 @@ void test_reuse(const Options& o) {
     std::cout << "\n  log2(1/p): hashes que necesita el atacante, en log2. Con 1 firma es inalcanzable;\n"
                  "  'falsificadas' cuenta firmas falsas que el verificador XMSS aceptó como válidas.\n\n";
 
-    // --- Lo mismo con SLH-DSA: restaurar una copia no tiene ningún efecto.
-    // La "copia restaurada" es la misma clave privada: no hay nada más que restaurar.
+    // Con SLH-DSA restaurar una copia no tiene efecto, porque la clave privada no cambia al firmar
     PKey slh = generate_key("SLH-DSA-SHA2-128f");
     int ok = 0;
     for (int i = 0; i < 40; ++i) {
@@ -397,7 +401,7 @@ void test_reuse(const Options& o) {
                              "  la hoja la elige el hash del mensaje, no un contador.\n\n", ok);
 }
 
-// ============================================================ prueba 3: estado
+// ============================================================ Prueba 3. Costo del estado
 
 void sync_to_disk(std::FILE* f) {
     std::fflush(f);
@@ -418,16 +422,16 @@ void test_state(const Options& o) {
     fs::create_directories(o.out);
     const fs::path state_file = o.out / "estado_xmss.bin";
 
-    // modo 0: índice solo en memoria (inseguro: un corte de luz lo pierde)
-    // modo 1: se escribe a archivo antes de entregar la firma (sin fsync)
-    // modo 2: se escribe y se fuerza a disco con fsync (lo que exige un HSM serio)
+    // El modo 0 guarda el índice solo en memoria, y un corte de luz lo pierde
+    // El modo 1 lo escribe en un archivo antes de firmar, sin forzar la escritura en disco
+    // El modo 2 además fuerza la escritura en disco, como exige un módulo de seguridad de hardware
     auto run = [&](int mode) {
         std::FILE* f = mode ? std::fopen(state_file.string().c_str(), "wb") : nullptr;
         double ms = time_ms([&] {
             for (int i = 0; i < n; ++i) {
                 std::uint32_t idx = key.next_index;
                 if (f) {
-                    // Primero se reserva el índice en disco y DESPUÉS se firma.
+                    // Primero se reserva el índice en disco y después se firma
                     std::uint32_t next = idx + 1;
                     std::fseek(f, 0, SEEK_SET);
                     std::fwrite(&next, sizeof next, 1, f);
@@ -451,8 +455,7 @@ void test_state(const Options& o) {
     report("XMSS h=12, estado en archivo + fsync", run(2));
     fs::remove(state_file);
 
-    // Varios hilos (o varios servidores) comparten la misma clave. Si leer y avanzar el
-    // índice no es una operación atómica, dos firmas pueden salir con el mismo índice.
+    // Varios hilos comparten la clave. Si leer y avanzar el índice no es atómico, dos firmas pueden repetirlo
     {
         const unsigned threads = 4;
         const int per_thread = n / int(threads);
@@ -461,9 +464,10 @@ void test_state(const Options& o) {
         std::mutex uses_mutex;
         auto worker = [&] {
             for (int i = 0; i < per_thread; ++i) {
-                std::uint32_t idx = shared.load();  // leer...
-                xmss::sign_at(key, idx, message);   // ...firmar...
-                shared.store(idx + 1);              // ...y recién después avanzar: carrera
+                // Leer, firmar y avanzar en pasos separados deja que dos hilos lean el mismo índice
+                std::uint32_t idx = shared.load();
+                xmss::sign_at(key, idx, message);
+                shared.store(idx + 1);
                 std::lock_guard lock(uses_mutex);
                 ++uses[idx];
             }

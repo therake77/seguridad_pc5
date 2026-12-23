@@ -32,8 +32,12 @@ Bio open_file(const fs::path& path, const char* mode) {
     return bio;
 }
 
-// deterministic puede ser nulo (la verificación no lo usa). Los punteros deben
-// seguir vivos mientras se usen los parámetros.
+/**
+ * @brief Arma los parámetros de firma o de verificación para OpenSSL.
+ * @param deterministic Indicador de firma determinista, o nulo al verificar.
+ * @param context Cadena de contexto, vacía si no se usa.
+ * @return Los parámetros. Los punteros deben seguir válidos mientras se usen.
+ */
 std::vector<OSSL_PARAM> signature_params(int* deterministic, const std::string& context) {
     std::vector<OSSL_PARAM> params;
     if (deterministic) {

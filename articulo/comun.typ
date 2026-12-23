@@ -1,15 +1,10 @@
-// Datos del experimento y funciones auxiliares compartidas por las secciones.
-// Las rutas son absolutas respecto a la raíz del proyecto (typst compile --root .).
-
 #let res(nombre) = csv("/firmador/resultados/" + nombre, row-type: dictionary)
 #let costos = res("costos.csv")
 #let reuso = res("reuso.csv")
 #let escenario = res("reuso_escenario.csv").first()
 #let estado = res("estado.csv")
 #let carrera = res("estado_carrera.csv").first()
-#let agot = res("agotamiento.csv")
 
-// Número con separador de miles (espacio fino) y coma decimal.
 #let num(x, dec: 0) = {
   let v = float(x)
   let entero = calc.floor(v)
@@ -31,7 +26,6 @@
   out
 }
 
-// Recuadro para observaciones breves dentro del texto.
 #let nota(cuerpo) = block(
   width: 100%, inset: (left: 0.8em, y: 0.3em),
   stroke: (left: 0.8pt + black),

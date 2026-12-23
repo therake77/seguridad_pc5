@@ -1,11 +1,7 @@
 #pragma once
 
-// XMSS (RFC 8391) con SHA-256, n = 32, w = 16: el conjunto XMSS-SHA2_h_256.
-//
-// Es una implementación didáctica para el experimento: guarda el árbol entero
-// en memoria (no usa el algoritmo BDS) y deriva las claves WOTS+ de una semilla
-// como hace la implementación de referencia. Basta para medir costos y para
-// mostrar qué pasa cuando se reutiliza un índice; no es para producción.
+// Implementación didáctica de XMSS con SHA-256, nodos de 32 bytes y parámetro de Winternitz 16.
+// Guarda el árbol completo en memoria y no está pensada para producción.
 
 #include <array>
 #include <cstdint>
@@ -14,10 +10,10 @@
 
 namespace xmss {
 
-inline constexpr int N = 32;      // bytes de cada nodo / salida de hash
-inline constexpr int W = 16;      // parámetro de Winternitz
-inline constexpr int LEN1 = 64;   // dígitos del mensaje   (8n / lg w)
-inline constexpr int LEN2 = 3;    // dígitos del checksum
+inline constexpr int N = 32;      ///< Bytes de cada nodo y de cada salida del hash
+inline constexpr int W = 16;      ///< Parámetro de Winternitz
+inline constexpr int LEN1 = 64;   ///< Dígitos del resumen del mensaje
+inline constexpr int LEN2 = 3;    ///< Dígitos del checksum
 inline constexpr int LEN = LEN1 + LEN2;
 
 using Node = std::array<std::uint8_t, N>;
@@ -29,12 +25,12 @@ struct PublicKey {
     Node pub_seed{};
 };
 
-// La clave privada incluye el ESTADO: el índice de la próxima hoja libre.
+/** @brief Clave privada de XMSS, que incluye el índice de la próxima hoja libre. */
 struct PrivateKey {
     int h = 0;
     std::uint32_t next_index = 0;
     Node sk_seed{}, sk_prf{}, pub_seed{}, root{};
-    std::vector<Node> tree;  // todos los nodos, por niveles (hojas primero)
+    std::vector<Node> tree;  ///< Todos los nodos del árbol, por niveles y con las hojas primero
 
     std::uint64_t capacity() const { return std::uint64_t(1) << h; }
     std::uint64_t remaining() const { return capacity() - next_index; }
@@ -45,33 +41,67 @@ struct Signature {
     std::uint32_t index = 0;
     Node r{};
     std::array<Node, LEN> wots{};
-    std::vector<Node> auth;  // camino de autenticación (h nodos)
+    std::vector<Node> auth;  ///< Camino de autenticación, con un nodo por nivel
 };
 
-// idx (4 B) + r + WOTS+ + camino
+/**
+ * @brief Calcula el tamaño de una firma XMSS.
+ * @param h Altura del árbol.
+ * @return Bytes del índice, del valor aleatorio, de las cadenas WOTS+ y del camino de autenticación.
+ */
 constexpr std::size_t signature_size(int h) { return 4 + N + std::size_t(LEN) * N + std::size_t(h) * N; }
 constexpr std::size_t public_key_size() { return 2 * N; }
 
 PrivateKey keygen(int h);
 
-// Firma con la siguiente hoja libre y avanza el índice. Lanza si la clave se agotó.
+/**
+ * @brief Firma con la siguiente hoja libre y avanza el índice.
+ * @param key Clave privada, cuyo índice se incrementa.
+ * @param message Mensaje a firmar.
+ * @return La firma. Lanza una excepción si la clave está agotada.
+ */
 Signature sign(PrivateKey& key, std::span<const std::uint8_t> message);
 
-// Firma con un índice dado sin tocar el estado. Sirve para simular lo que hace un
-// dispositivo que restauró una copia de seguridad o un clon de la clave.
+/**
+ * @brief Firma con un índice dado sin modificar el estado, como un dispositivo restaurado.
+ * @param key Clave privada.
+ * @param index Índice de la hoja que se usa.
+ * @param message Mensaje a firmar.
+ * @return La firma.
+ */
 Signature sign_at(const PrivateKey& key, std::uint32_t index, std::span<const std::uint8_t> message);
 
 bool verify(const PublicKey& pk, std::span<const std::uint8_t> message, const Signature& sig);
 
-// --- Piezas expuestas para el ataque de reutilización de índice ---
+// Funciones expuestas para el ataque de reutilización de índices
 
-// H_msg(r || root || toByte(idx, 32), M)
+/**
+ * @brief Calcula el resumen del mensaje que firma XMSS.
+ * @param r Valor aleatorio de la firma.
+ * @param root Raíz del árbol.
+ * @param index Índice de la hoja.
+ * @param message Mensaje.
+ * @return El resumen de 32 bytes.
+ */
 Node hash_message(const Node& r, const Node& root, std::uint32_t index, std::span<const std::uint8_t> message);
 
-// Dígitos en base w del hash del mensaje más los 3 dígitos del checksum.
+/**
+ * @brief Separa el resumen en dígitos y añade los del checksum.
+ * @param message_hash Resumen del mensaje.
+ * @return Los 64 dígitos del resumen seguidos de los 3 del checksum.
+ */
 Digits digits(const Node& message_hash);
 
-// Avanza `steps` pasos la cadena `chain` de la hoja `index`, empezando en la posición `start`.
+/**
+ * @brief Avanza una cadena WOTS+ un número de pasos.
+ * @param pk Clave pública.
+ * @param index Índice de la hoja.
+ * @param chain Número de la cadena dentro de la hoja.
+ * @param x Valor de la cadena en la posición inicial.
+ * @param start Posición inicial.
+ * @param steps Pasos que se avanzan.
+ * @return El valor de la cadena en la posición start + steps.
+ */
 Node chain(const PublicKey& pk, std::uint32_t index, int chain, Node x, int start, int steps);
 
 }  // namespace xmss
